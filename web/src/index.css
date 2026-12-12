@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+/*
+  Dizayn tokenləri
+  Rənglər qatları kodlayır: cobalt = UI (veb/mobil), ember = API, pine = DB.
+  Hər yerdə eyni məna daşıyırlar: bələdçidəki zəncirdə, bağlantı panellərində, bug etiketlərində.
+*/
+@theme {
+  --font-display: "Archivo Variable", "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+
+  --color-bench: #edf1f0;
+  --color-sheet: #ffffff;
+  --color-ink: #17243b;
+  --color-ink-soft: #4a5a73;
+  --color-rule: #cbd5df;
+
+  --color-cobalt: #2b59d6;
+  --color-cobalt-deep: #2147ae;
+  --color-cobalt-tint: #e6ecfb;
+  --color-ember: #d9480f;
+  --color-ember-tint: #fce9df;
+  --color-pine: #1b7f5c;
+  --color-pine-tint: #dff1ea;
+  --color-signal: #c92a2a;
+  --color-signal-tint: #fbe5e5;
+  --color-amber-ink: #7a4f00;
+  --color-amber-tint: #fff1cf;
+}
+
+@layer base {
+  html {
+    background: var(--color-bench);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+  body { min-height: 100vh; line-height: 1.55; }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.015em;
+  }
+  h1 { font-stretch: 125%; }
+  h2 { font-stretch: 112%; }
+  h3 { font-stretch: 100%; font-weight: 700; letter-spacing: 0; }
+  :focus-visible { outline: 2px solid var(--color-cobalt); outline-offset: 2px; }
+  ::selection { background: var(--color-cobalt-tint); }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  [id] { scroll-margin-top: 5.5rem; }
+}
+
+@layer components {
+  .code-inline {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    background: var(--color-cobalt-tint);
+    padding: 0.1em 0.4em;
+    border-radius: 0.3rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+@keyframes link-wait { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

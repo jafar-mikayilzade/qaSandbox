@@ -1,0 +1,61 @@
+import { API_BASE_URL } from "./config";
+import { session } from "./session";
+
+export class ApiError extends Error {
+  constructor(status, message, body = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.body = body;
+  }
+}
+
+function messageFrom(data, status) {
+  const d = data?.detail;
+  if (typeof d === "string") return d;
+  if (Array.isArray(d)) return d.map((e) => `${(e.loc || []).slice(1).join(".")}: ${e.msg}`).join("; ");
+  return `Xəta (${status})`;
+}
+
+async function request(path, { method = "GET", body, auth = true, signal } = {}) {
+  const headers = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const token = session.get()?.token;
+  if (auth && token) headers.Authorization = `Bearer ${token}`;
+
+  let res;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
+    });
+  } catch (e) {
+    if (e?.name === "AbortError") throw e;
+    throw new ApiError(0, "Serverə qoşulmaq alınmadı. API yenicə oyanırsa, bir neçə saniyə sonra yenidən cəhd edin.");
+  }
+
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    /* JSON olmayan cavab */
+  }
+
+  if (!res.ok) {
+    if (res.status === 401 && auth && token) session.expire();
+    throw new ApiError(res.status, messageFrom(data, res.status), data);
+  }
+  return data;
+}
+
+export const api = {
+  login: (username, password) => request("/api/auth/login", { method: "POST", body: { username, password }, auth: false }),
+  profile: (id, signal) => request(`/api/users/${id}/profile`, { signal }),
+  products: ({ signal } = {}) => request("/api/products", { auth: false, signal }),
+  createOrder: (payload) => request("/api/orders", { method: "POST", body: payload }),
+  orders: (userId, signal) => request(`/api/orders?user_id=${userId}`, { signal }),
+  cancelOrder: (id) => request(`/api/orders/${id}/cancel`, { method: "PUT" }),
+};

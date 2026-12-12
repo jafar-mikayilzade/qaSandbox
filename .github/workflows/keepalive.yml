@@ -1,0 +1,21 @@
+# Render pulsuz planı 15 dəqiqə boş qalanda serveri yatırır, ilk sorğu 30-60 san. çəkir.
+# Bu workflow hər 10 dəqiqədən bir /health-ə sorğu göndərib serveri oyaq saxlayır (və bazaya da sorğu gedir).
+#
+# Aktiv etmək: GitHub repo -> Settings -> Secrets and variables -> Actions -> Variables -> New variable
+#   Ad: API_URL      Dəyər: https://qa-sandbox-v2-api.onrender.com   (sonunda / olmadan)
+# Qeyd: GitHub planlaşdırılmış işləri bir qədər gecikdirə bilər; repo uzun müddət aktiv olmasa
+# (ictimai repolarda təxminən 60 gün) GitHub planlaşdırılmış workflow-ları söndürür, Actions bölməsindən yenidən aktiv edin.
+name: keep-alive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: ${{ vars.API_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /health
+        run: curl -fsS --max-time 90 --retry 3 --retry-delay 15 "${{ vars.API_URL }}/health"
