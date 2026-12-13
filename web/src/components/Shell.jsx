@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useHealth } from "../health";
 import { cx } from "./ui";
 
@@ -54,6 +54,24 @@ function TabLink({ to, end, testId, children }) {
   );
 }
 
+function AppTab() {
+  const { pathname } = useLocation();
+  const active = ["/app", "/store", "/bank"].some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  return (
+    <Link
+      to="/app"
+      data-testid="tab-app"
+      aria-current={active ? "page" : undefined}
+      className={cx(
+        "border-b-[3px] px-3 py-2 font-semibold transition-colors",
+        active ? "border-cobalt text-ink" : "border-transparent text-ink-soft hover:text-ink",
+      )}
+    >
+      Test App
+    </Link>
+  );
+}
+
 export default function Shell() {
   return (
     <div className="flex min-h-screen flex-col">
@@ -69,9 +87,7 @@ export default function Shell() {
             <TabLink to="/" end testId="tab-guide">
               QA Lab Guide
             </TabLink>
-            <TabLink to="/store" testId="tab-store">
-              Test App
-            </TabLink>
+            <AppTab />
           </nav>
           <div className="ml-auto pb-1.5">
             <ApiStatus />

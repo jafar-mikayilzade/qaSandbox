@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAccount, useRefreshOnFocus } from "../../hooks";
 import { session } from "../../session";
 import { formatAzn } from "../../pricing";
@@ -37,6 +37,9 @@ function StoreBar({ user, refreshUser }) {
           <StoreLink to="/store/profile" testId="nav-profile">Profil</StoreLink>
         </nav>
         <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
+          <Link to="/app" data-testid="switch-module-link" className="text-sm font-semibold text-cobalt underline underline-offset-2">
+            Modul seç
+          </Link>
           <span className="text-sm text-ink-soft">
             Daxil olub: <strong data-testid="user-name" className="text-ink">{user.username}</strong>
           </span>

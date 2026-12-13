@@ -7,6 +7,7 @@
 Yalnız standart kitabxana işlədir. Test bir neçə sifariş yaradıb ləğv edir; data növbəti avtomatik
 sıfırlamada (pg_cron) təmizlənir. Yoxlamalar əvvəlki versiyadakı 4 bug-ın geri qayıtmadığını da təsdiqləyir
 (regression testi): mənfi miqdar, ləğvdə stok, UI/API qiymət uyğunsuzluğu və süni gecikmə.
+Bank modulunun qaydalarını da yoxlayır (komissiya, limitlər, CVV cəhd limiti, bloklama, icazələr).
 """
 import json
 import os
@@ -137,6 +138,109 @@ def main():
     check("Başqası adına sifariş -> 403", s == 403, s)
     s, _, _ = call("POST", "/api/orders", {"user_id": ali_id, "product_id": 999, "quantity": 1}, token=ali)
     check("Mövcud olmayan məhsul -> 404", s == 404, s)
+
+    print("Bank: kartlar, alıcı yoxlaması")
+    def login(u, pw):
+        return call("POST", "/api/auth/login", {"username": u, "password": pw})[1]["access_token"]
+    leyla, murad = login("leyla", "leyla123"), login("murad", "murad123")
+    s, cards, _ = call("GET", f"/api/bank/cards?user_id={ali_id}", token=ali)
+    check("ali-nin 2 kartı var, nömrələr maskalanır", s == 200 and len(cards) == 2 and all(c["card_number_masked"].startswith("**** ****") for c in cards)
+          and "4242424242424242" not in json.dumps(cards), f"{s} {cards}")
+    cardA, cardB = cards[0], cards[1]
+    _, lcards, _ = call("GET", "/api/bank/cards?user_id=2", token=leyla)
+    cardL = next(c for c in lcards if c["last4"] == "1111")
+    cardLexp = next(c for c in lcards if c["last4"] == "1881")
+    check("müddəti bitmiş kart expired=true", cardLexp["expired"] is True and cardLexp["expiry"] == "01/24", cardLexp)
+    _, mcards, _ = call("GET", "/api/bank/cards?user_id=3", token=murad)
+    cardM = mcards[0]
+    s, _, _ = call("GET", "/api/bank/cards?user_id=2", token=ali)
+    check("Başqasının kartları -> 403", s == 403, s)
+    s, lk, _ = call("GET", "/api/bank/cards/lookup?card_number=4111111111111111", token=ali)
+    check("lookup: alıcı adı maskalanır (LEYLA H***)", s == 200 and lk["holder_name_masked"] == "LEYLA H***", f"{s} {lk}")
+    for num, code, label in (("1234567890123456", 400, "Luhn səhv"), ("4000000000000002", 404, "mövcud deyil"), ("abc", 422, "format")):
+        s, _, _ = call("GET", f"/api/bank/cards/lookup?card_number={num}", token=ali)
+        check(f"lookup: {label} -> {code}", s == code, s)
+
+    print("Bank: köçürmə")
+    def bal(card_owner_token, uid, cid):
+        return money(next(c for c in call("GET", f"/api/bank/cards?user_id={uid}", token=card_owner_token)[1] if c["id"] == cid)["balance"])
+    a0, b0, l0 = bal(ali, ali_id, cardA["id"]), bal(ali, ali_id, cardB["id"]), bal(leyla, 2, cardL["id"])
+    body = {"from_card_id": cardA["id"], "to_card_number": "4111111111111111", "amount": 100}
+    s, q, _ = call("POST", "/api/bank/transfers/quote", body, token=ali)
+    check("quote: komissiya 1.00, cəmi 101.00", s == 200 and money(q["fee"]) == Decimal("1.00") and money(q["total_debit"]) == Decimal("101.00"), f"{s} {q}")
+    check("quote pul çıxarmır", bal(ali, ali_id, cardA["id"]) == a0)
+    s, q, _ = call("POST", "/api/bank/transfers/quote", {**body, "amount": 1000}, token=ali)
+    check("komissiya tavanı: 1000 AZN -> 5.00", s == 200 and money(q["fee"]) == Decimal("5.00"), f"{s} {q}")
+    s, q, _ = call("POST", "/api/bank/transfers/quote", {**body, "amount": 1}, token=ali)
+    check("komissiya minimumu: 1 AZN -> 0.10", s == 200 and money(q["fee"]) == Decimal("0.10"), f"{s} {q}")
+    s, q, _ = call("POST", "/api/bank/transfers/quote", {**body, "to_card_number": cardB and "5555555555554444"}, token=ali)
+    check("öz kartları arasında komissiya 0.00", s == 200 and money(q["fee"]) == Decimal("0.00"), f"{s} {q}")
+
+    s, t, _ = call("POST", "/api/bank/transfers", {**body, "cvv": "000"}, token=ali)
+    check("səhv CVV -> 400 (qalan cəhd: 2)", s == 400 and "qalan cəhd: 2" in json.dumps(t, ensure_ascii=False), f"{s} {t}")
+    s, t, _ = call("POST", "/api/bank/transfers", {**body, "cvv": "123"}, token=ali)
+    check("köçürmə -> 201, COMPLETED, OUT, komissiya 1.00", s == 201 and t["status"] == "COMPLETED" and t["direction"] == "OUT" and money(t["fee"]) == Decimal("1.00"), f"{s} {t}")
+    tid = t["id"]
+    check("göndərən kart 101.00 azalıb", bal(ali, ali_id, cardA["id"]) == a0 - Decimal("101.00"))
+    check("alıcı kart 100.00 artıb", bal(leyla, 2, cardL["id"]) == l0 + Decimal("100.00"))
+    s, t2, _ = call("POST", "/api/bank/transfers", {"from_card_id": cardB["id"], "to_card_number": "4242424242424242", "amount": 50, "cvv": "456"}, token=ali)
+    check("öz kartları arasında: OWN, komissiya 0.00", s == 201 and t2["direction"] == "OWN" and money(t2["fee"]) == Decimal("0.00"), f"{s} {t2}")
+    check("B kartı 50 azalıb (səhv CVV sayğacı sıfırlanıb)", bal(ali, ali_id, cardB["id"]) == b0 - Decimal("50.00"))
+
+    print("Bank: validasiya (heç bir hal pul köçürməməlidir)")
+    base = {"from_card_id": cardA["id"], "to_card_number": "4111111111111111", "amount": 10, "cvv": "123"}
+    cases = [
+        ({"amount": 0.99}, 400, "məbləğ < 1.00"), ({"amount": 1000.01}, 400, "məbləğ > 1000.00"),
+        ({"amount": 10.555}, 422, "3 onluq"), ({"amount": -5}, 422, "mənfi məbləğ"), ({"to_card_number": "abc"}, 422, "alıcı nömrə formatı"),
+        ({"cvv": "12"}, 422, "CVV formatı"), ({"to_card_number": "1234567890123456"}, 400, "Luhn səhv"),
+        ({"to_card_number": "4000000000000002"}, 404, "alıcı kart yoxdur"), ({"to_card_number": "4242424242424242"}, 400, "eyni karta"),
+        ({"from_card_id": cardL["id"]}, 403, "başqasının kartından"), ({"from_card_id": 9999}, 404, "göndərən kart yoxdur"),
+        ({"to_card_number": "4000056655665556"}, 409, "alıcı kart bloklu"), ({"to_card_number": "4012888888881881"}, 409, "alıcı kartın müddəti bitib"),
+    ]
+    snap = (bal(ali, ali_id, cardA["id"]), bal(leyla, 2, cardL["id"]))
+    for patch, code, label in cases:
+        s, _, _ = call("POST", "/api/bank/transfers", {**base, **patch}, token=ali)
+        check(f"{label} -> {code}", s == code, s)
+    check("rədd edilən sorğulardan sonra balanslar dəyişməyib", (bal(ali, ali_id, cardA["id"]), bal(leyla, 2, cardL["id"])) == snap)
+    s, _, _ = call("POST", "/api/bank/transfers", {"from_card_id": cardLexp["id"], "to_card_number": "4242424242424242", "amount": 10, "cvv": "111"}, token=leyla)
+    check("göndərən kartın müddəti bitib -> 409", s == 409, s)
+    s, _, _ = call("POST", "/api/bank/transfers", {"from_card_id": cardM["id"], "to_card_number": "4242424242424242", "amount": 1000, "cvv": "789"}, token=murad)
+    check("vəsait çatmır (murad 800 AZN, 1000 + komissiya) -> 400", s == 400, s)
+
+    print("Bank: CVV limiti və bloklama")
+    lb = {"from_card_id": cardL["id"], "to_card_number": "4242424242424242", "amount": 10}
+    for i, expect in enumerate(("qalan cəhd: 2", "qalan cəhd: 1", "bloklandı"), start=1):
+        s, t, _ = call("POST", "/api/bank/transfers", {**lb, "cvv": "999"}, token=leyla)
+        check(f"səhv CVV #{i} -> 400 ({expect})", s == 400 and expect in json.dumps(t, ensure_ascii=False), f"{s} {t}")
+    status = next(c for c in call("GET", "/api/bank/cards?user_id=2", token=leyla)[1] if c["id"] == cardL["id"])["status"]
+    check("3 səhvdən sonra kart BLOCKED", status == "BLOCKED", status)
+    s, _, _ = call("POST", "/api/bank/transfers", {**lb, "cvv": "321"}, token=leyla)
+    check("bloklu kartdan düzgün CVV ilə də köçürmə olmur -> 409", s == 409, s)
+    s, _, _ = call("PUT", f"/api/bank/cards/{cardL['id']}/unblock", token=leyla)
+    check("sahibi kartı aktiv edə bilmir -> 403", s == 403, s)
+    s, c, _ = call("PUT", f"/api/bank/cards/{cardL['id']}/unblock", token=admin)
+    check("admin kartı aktiv edir -> ACTIVE", s == 200 and c["status"] == "ACTIVE", f"{s} {c}")
+    s, _, _ = call("PUT", f"/api/bank/cards/{cardL['id']}/unblock", token=admin)
+    check("artıq aktiv kartı təkrar aktiv etmək -> 409", s == 409, s)
+    s, t, _ = call("POST", "/api/bank/transfers", {**lb, "cvv": "321"}, token=leyla)
+    check("aktiv edildikdən sonra köçürmə işləyir", s == 201, f"{s} {t}")
+    s, c, _ = call("PUT", f"/api/bank/cards/{cardL['id']}/block", token=leyla)
+    check("sahibi kartı bloklaya bilir", s == 200 and c["status"] == "BLOCKED", f"{s} {c}")
+    call("PUT", f"/api/bank/cards/{cardL['id']}/unblock", token=admin)
+
+    print("Bank: tarixçə və qəbz")
+    s, hist, _ = call("GET", f"/api/bank/transfers?user_id={ali_id}", token=ali)
+    check("ali-nin tarixçəsində OUT və OWN var", s == 200 and any(x["id"] == tid and x["direction"] == "OUT" for x in hist) and any(x["direction"] == "OWN" for x in hist), f"{s}")
+    s, hist, _ = call("GET", "/api/bank/transfers?user_id=2", token=leyla)
+    check("leyla-nın tarixçəsində həmin köçürmə IN kimi görünür", any(x["id"] == tid and x["direction"] == "IN" for x in hist))
+    s, r, _ = call("GET", f"/api/bank/transfers/{tid}", token=leyla)
+    check("alıcı qəbzi görür -> 200", s == 200 and r["id"] == tid and "4111111111111111" not in json.dumps(r), f"{s}")
+    s, _, _ = call("GET", f"/api/bank/transfers/{tid}", token=murad)
+    check("iştirakçı olmayan -> 403", s == 403, s)
+    s, _, _ = call("GET", "/api/bank/transfers/999999", token=ali)
+    check("mövcud olmayan qəbz -> 404", s == 404, s)
+    s, _, _ = call("GET", f"/api/bank/cards?user_id={ali_id}")
+    check("tokensiz kartlar -> 401", s == 401, s)
 
     print("Performans")
     s, _, dt = call("GET", "/api/products?slow=true")

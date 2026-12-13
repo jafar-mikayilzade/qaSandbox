@@ -59,4 +59,12 @@ export const api = {
   createOrder: (payload) => request("/api/orders", { method: "POST", body: payload }),
   orders: (userId, signal) => request(`/api/orders?user_id=${userId}`, { signal }),
   cancelOrder: (id) => request(`/api/orders/${id}/cancel`, { method: "PUT" }),
+  // Bank
+  cards: (userId, signal) => request(`/api/bank/cards?user_id=${userId}`, { signal }),
+  blockCard: (id) => request(`/api/bank/cards/${id}/block`, { method: "PUT" }),
+  unblockCard: (id) => request(`/api/bank/cards/${id}/unblock`, { method: "PUT" }),
+  lookupCard: (number, signal) => request(`/api/bank/cards/lookup?card_number=${number}`, { signal }),
+  quote: (payload) => request("/api/bank/transfers/quote", { method: "POST", body: payload }),
+  transfer: (payload) => request("/api/bank/transfers", { method: "POST", body: payload }),
+  transfers: (userId, signal) => request(`/api/bank/transfers?user_id=${userId}`, { signal }),
 };

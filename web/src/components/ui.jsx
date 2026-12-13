@@ -75,6 +75,8 @@ const STATUS_STYLES = {
   PENDING: "bg-amber-tint text-amber-ink",
   COMPLETED: "bg-pine-tint text-pine",
   CANCELLED: "bg-rule/60 text-ink-soft",
+  ACTIVE: "bg-pine-tint text-pine",
+  BLOCKED: "bg-signal-tint text-signal",
 };
 
 export function StatusBadge({ status, testId }) {

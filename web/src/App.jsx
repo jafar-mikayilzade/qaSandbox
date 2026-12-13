@@ -10,6 +10,11 @@ import Products from "./pages/store/Products";
 import NewOrder from "./pages/store/NewOrder";
 import Orders from "./pages/store/Orders";
 import Profile from "./pages/store/Profile";
+import AppHome from "./pages/AppHome";
+import BankLayout from "./pages/bank/BankLayout";
+import Cards from "./pages/bank/Cards";
+import Transfer from "./pages/bank/Transfer";
+import History from "./pages/bank/History";
 
 function NotFound() {
   return (
@@ -30,6 +35,15 @@ export default function App() {
         <Routes>
           <Route element={<Shell />}>
             <Route index element={<Guide />} />
+            <Route path="app" element={<AppHome />} />
+            <Route path="bank" element={<BankLayout />}>
+              <Route index element={<Navigate to="cards" replace />} />
+              <Route element={<RequireAuth />}>
+                <Route path="cards" element={<Cards />} />
+                <Route path="transfer" element={<Transfer />} />
+                <Route path="history" element={<History />} />
+              </Route>
+            </Route>
             <Route path="store" element={<StoreLayout />}>
               <Route index element={<Navigate to="products" replace />} />
               <Route path="login" element={<Login />} />

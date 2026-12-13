@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import postmanTemplate from "../postman_collection.json";
-import { API_BASE_URL, APK_URL, DB, DEMO_ACCOUNTS, SWAGGER_URL } from "../config";
+import { API_BASE_URL, APK_URL, DB, DEMO_ACCOUNTS, DEMO_CARDS, SWAGGER_URL } from "../config";
 import { useHealth } from "../health";
 import { useDocumentTitle } from "../hooks";
 import { Button, CopyButton, LayerTag, buttonClass, cx } from "../components/ui";
@@ -113,7 +113,7 @@ function Hero() {
         bir yerdə etdiyiniz dəyişiklik digərlərində dərhal görünür.
       </p>
       <div className="mt-7 flex flex-wrap gap-3">
-        <Link to="/store" data-testid="hero-open-store" className={buttonClass("primary")}>Test tətbiqini aç</Link>
+        <Link to="/app" data-testid="hero-open-store" className={buttonClass("primary")}>Test tətbiqini aç</Link>
         <a href={SWAGGER_URL} target="_blank" rel="noreferrer" data-testid="hero-swagger" className={buttonClass("secondary")}>Swagger UI</a>
       </div>
       <LayerChain />
@@ -158,10 +158,10 @@ function Connect() {
       <div className="space-y-5">
         <Panel layer="UI" tone="cobalt" title="Veb və Android tətbiqi" testId="panel-ui">
           <p className="max-w-[62ch]">
-            Hər iki tətbiq eyni API-yə qoşulur və bütün elementlərdə sabit locator-lar var (Selenium, Playwright, Cypress, Appium).
+            Hər iki tətbiq eyni API-yə qoşulur və bütün elementlərdə sabit locator-lar var (Selenium, Playwright, Cypress, Appium). Veb tətbiqdə iki modul var: Bank və Mağaza. Android tətbiqində hələlik yalnız Mağaza var.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
-            <Link to="/store" data-testid="open-store-btn" className={buttonClass("primary")}>Test tətbiqini aç</Link>
+            <Link to="/app" data-testid="open-store-btn" className={buttonClass("primary")}>Test tətbiqini aç</Link>
             {APK_URL ? (
               <a href={APK_URL} download data-testid="download-apk-btn" className={buttonClass("secondary")}>Android APK yüklə</a>
             ) : (
@@ -343,6 +343,113 @@ function Scenario() {
   );
 }
 
+/* ------------------------------------------------------------------ bank modulu */
+
+const BANK_API = [
+  ["GET", "/api/bank/cards?user_id={id}", "Kartlar (nömrə maskalanır)"],
+  ["GET", "/api/bank/cards/lookup?card_number=...", "Alıcı kartını yoxla (ad maskalanır)"],
+  ["POST", "/api/bank/transfers/quote", "Ön hesablama: komissiya, cəmi, əməliyyatdan sonra balans (pul çıxmır, CVV lazım deyil)"],
+  ["POST", "/api/bank/transfers", "Köçürmə (CVV ilə)"],
+  ["GET", "/api/bank/transfers?user_id={id}", "Tarixçə: OUT, IN, OWN"],
+  ["GET", "/api/bank/transfers/{id}", "Qəbz (iştirakçı və ya admin)"],
+  ["PUT", "/api/bank/cards/{id}/block", "Kartı blokla (sahibi və ya admin)"],
+  ["PUT", "/api/bank/cards/{id}/unblock", "Kartı aktiv et (yalnız admin)"],
+];
+
+const SQL_BANK = `-- Kart balansları
+SELECT id, user_id, card_number, balance, status, failed_cvv_attempts FROM cards ORDER BY id;
+
+-- Köçürmələr
+SELECT * FROM bank_transfers ORDER BY id DESC LIMIT 10;
+
+-- Audit: köçürmə və hər kartın balans / status dəyişikliyi trigger ilə yazılır
+SELECT * FROM audit_logs WHERE entity_name IN ('bank_transfers', 'cards') ORDER BY id DESC LIMIT 10;`;
+
+const SQL_BANK_PREP = `-- Test datası hazırlayın
+UPDATE cards SET status = 'BLOCKED' WHERE id = 3;          -- kartı blokla
+UPDATE cards SET balance = 5 WHERE id = 1;                 -- vəsaiti azalt
+UPDATE cards SET expiry_year = 2020 WHERE id = 2;          -- müddəti bitir
+SELECT public.create_test_card(1, '4000000000000002', '555', 250);   -- yeni kart (CVV-ni özü hash-ləyir)`;
+
+function Bank() {
+  return (
+    <Section
+      id="bank"
+      title="Bank modulu"
+      intro={<>Kartdan karta köçürmə. Test App-da <strong>Bank</strong>-ı seçin. Eyni token və demo hesablarla işləyir, öz API-si (<Code>/api/bank/*</Code>) və öz cədvəlləri (<Code>cards</Code>, <Code>bank_transfers</Code>) var.</>}
+    >
+      <h3 className="text-lg">Demo kartlar</h3>
+      <div className="mt-3 overflow-x-auto rounded-lg border border-rule bg-sheet" data-testid="demo-cards-table">
+        <table className="w-full min-w-[44rem] text-left">
+          <thead>
+            <tr className="border-b border-rule text-ink-soft">
+              <th className="px-4 py-2 font-semibold">ID</th>
+              <th className="px-4 py-2 font-semibold">Sahibi</th>
+              <th className="px-4 py-2 font-semibold">Kart nömrəsi</th>
+              <th className="px-4 py-2 font-semibold">Bitmə</th>
+              <th className="px-4 py-2 font-semibold">CVV</th>
+              <th className="px-4 py-2 font-semibold">Balans</th>
+              <th className="px-4 py-2 font-semibold">Vəziyyət</th>
+            </tr>
+          </thead>
+          <tbody>
+            {DEMO_CARDS.map((c) => (
+              <tr key={c.id} className="border-b border-rule last:border-b-0" data-testid={`demo-card-${c.id}`}>
+                <td className="px-4 py-2.5">{c.id}</td>
+                <td className="px-4 py-2.5">{c.owner}</td>
+                <td className="px-4 py-2.5">
+                  <span className="mr-2 font-mono">{c.number}</span>
+                  <CopyButton value={c.number.replace(/\s/g, "")} testId={`copy-card-${c.id}`} />
+                </td>
+                <td className="px-4 py-2.5 font-mono">{c.expiry}</td>
+                <td className="px-4 py-2.5 font-mono">{c.cvv}</td>
+                <td className="px-4 py-2.5">{c.balance}</td>
+                <td className="px-4 py-2.5">{c.status}{c.note ? `, ${c.note}` : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="mt-8 text-lg">Qaydalar</h3>
+      <ul className="mt-2 max-w-[70ch] list-disc space-y-2 pl-5" data-testid="bank-rules">
+        <li>Məbləğ 1.00–1000.00 AZN. Bir kartdan gündə (UTC) ən çox 3000.00 AZN göndərmək olar.</li>
+        <li>Komissiya: öz kartlarınız arasında 0.00, başqasının kartına məbləğin 1%-i (minimum 0.10, maksimum 5.00). Göndərən ödəyir: kartdan məbləğ və komissiya çıxılır, alıcıya yalnız məbləğ yazılır.</li>
+        <li>Bloklanmış və ya müddəti bitmiş kart həm göndərə, həm də ala bilmir (<Code>409</Code>). Kart bitmə ayının sonuna qədər keçərlidir.</li>
+        <li>3 ardıcıl səhv CVV kartı bloklayır, uğurlu köçürmə sayğacı sıfırlayır. Kartı sahibi bloklaya bilər, aktiv etmək yalnız admin-dir.</li>
+        <li>Xəta ardıcıllığı: schema <Code>422</Code>, məbləğ aralığı <Code>400</Code>, alıcı nömrəsi Luhn <Code>400</Code>, göndərən kart <Code>404/403</Code>, bloklu və ya bitmiş <Code>409</Code>, CVV <Code>400</Code>, alıcı kart <Code>404</Code>, eyni kart <Code>400</Code>, alıcı bloklu və ya bitmiş <Code>409</Code>, vəsait <Code>400</Code>, gündəlik limit <Code>409</Code>.</li>
+        <li>Kart nömrələri API cavablarında maskalanır, CVV bazada hash-dir. Hər köçürmə və hər kartın balans/status dəyişikliyi <Code>audit_logs</Code>-a düşür.</li>
+      </ul>
+
+      <h3 className="mt-8 text-lg">API</h3>
+      <div className="mt-3 overflow-x-auto rounded-lg border border-rule bg-sheet" data-testid="bank-api-table">
+        <table className="w-full min-w-[40rem] text-left align-top">
+          <tbody>
+            {BANK_API.map(([method, path, desc]) => (
+              <tr key={method + path} className="border-b border-rule last:border-b-0">
+                <td className="w-20 px-4 py-2.5 font-mono text-sm font-bold">{method}</td>
+                <td className="px-4 py-2.5 font-mono text-sm">{path}</td>
+                <td className="px-4 py-2.5">{desc}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="mt-8 text-lg">Ssenari: UI, API, DB</h3>
+      <ol className="mt-3 max-w-[70ch] list-decimal space-y-2 pl-5">
+        <li><LayerTag layer="UI" /> Bank → Köçürmə: <Code>ali</Code> ilə daxil olub 4242 kartından leyla-nın <Code>4111 1111 1111 1111</Code> kartına 100 AZN göndərin. Alıcının adı (<Code>LEYLA H***</Code>), komissiya 1.00 və cəmi 101.00 göstərilir, CVV <Code>123</Code> ilə təsdiq edin.</li>
+        <li><LayerTag layer="API" /> <Code>POST /api/bank/transfers/quote</Code> eyni rəqəmləri verməlidir. <Code>GET /api/bank/transfers?user_id=1</Code> köçürməni <Code>OUT</Code>, <Code>user_id=2</Code> isə <Code>IN</Code> göstərir.</li>
+        <li><LayerTag layer="DB" /> Aşağıdakı sorğularla yoxlayın: göndərən kart 101.00 azalıb, alıcı 100.00 artıb, <Code>bank_transfers</Code>-da sətir və <Code>audit_logs</Code>-da qeydlər var.</li>
+      </ol>
+      <div className="mt-3"><CodeBlock code={SQL_BANK} testId="sql-bank" /></div>
+      <h3 className="mt-6 text-lg">Test datası hazırlamaq</h3>
+      <p className="mt-1 max-w-[65ch] text-ink-soft">Bloklanmış, vəsaitsiz və ya müddəti bitmiş kart ssenarilərini bazada qurub UI və API cavabını yoxlayın.</p>
+      <div className="mt-3"><CodeBlock code={SQL_BANK_PREP} testId="sql-bank-prep" /></div>
+    </Section>
+  );
+}
+
 /* ------------------------------------------------------------------ locator-lar */
 
 const LOCATORS = [
@@ -352,6 +459,10 @@ const LOCATORS = [
   ["Sifariş yarat", "order-quantity-input, order-quantity-increase, order-quantity-decrease, order-total, order-submit, order-success, order-id, order-charged, order-error"],
   ["Sifarişlərim", "order-row-{id}, order-product-{id}, order-quantity-{id}, order-total-{id}, order-status-{id}, cancel-btn-{id}, orders-empty, orders-message"],
   ["Profil", "profile-balance, profile-username, profile-email, profile-role, profile-id"],
+  ["Modul seçimi", "choose-bank, choose-shop, switch-module-link, tab-app"],
+  ["Bank: kartlar", "card-{id}, card-number-{id}, card-balance-{id}, card-status-{id}, card-expiry-{id}, card-expired-{id}, block-btn-{id}, unblock-btn-{id}, cards-message"],
+  ["Bank: köçürmə", "transfer-from-card, transfer-to-card, recipient-name, recipient-error, transfer-amount, transfer-continue, transfer-fee, transfer-total, transfer-cvv, transfer-confirm, transfer-back, transfer-success, transfer-reference, transfer-error"],
+  ["Bank: əməliyyatlar", "transfer-row-{id}, transfer-direction-{id}, transfer-amount-{id}, transfer-fee-{id}, transfer-ref-{id}, transfer-status-{id}, transfers-empty"],
 ];
 
 function Locators() {
@@ -479,6 +590,7 @@ const SECTIONS = [
   ["qosulma", "Qoşulma"],
   ["hesablar", "Demo hesablar"],
   ["ssenari", "Ssenari"],
+  ["bank", "Bank modulu"],
   ["locator", "Locator-lar"],
   ["duzelisler", "Düzəlişlər"],
   ["qaydalar", "Qaydalar"],
@@ -511,6 +623,7 @@ export default function Guide() {
           <Connect />
           <Accounts />
           <Scenario />
+          <Bank />
           <Locators />
           <Fixes />
           <Rules />

@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from . import db
 from .config import APP_VERSION, CORS_ORIGINS
+from .bank import router as bank_router
 from .routes import router
 
 DESCRIPTION = """
@@ -41,6 +42,14 @@ bazada (DBeaver / DataGrip ilə qa_guest rolu) görünür.
 * Qiymət qaydası: 100 AZN-dən baha məhsullara **10% endirim** tətbiq olunur (dəqiq 100.00 endirimsizdir). `final_price` və sifarişin `total_price`-ı eyni qaydadan hesablanır.
 * `quantity` 1 ilə 1000 arasında olmalıdır, əks halda **422**. Stok çatmasa **409**, balans çatmasa **400**.
 * Sifarişi ləğv etdikdə balans və stok **hər ikisi** geri qaytarılır.
+
+### Bank modulu (kartdan karta köçürmə)
+Eyni token və eyni demo hesablarla işləyir. Demo kartlar bələdçi səhifəsindədir (nömrə, bitmə tarixi, CVV).
+* Məbləğ 1.00–1000.00 AZN, bir kartdan gündə ən çox 3000.00 AZN.
+* Komissiya: öz kartlarınız arasında **0**, başqasının kartına **1%** (min 0.10, max 5.00). Göndərən ödəyir.
+* Bloklanmış və ya müddəti bitmiş kart göndərə də, ala da bilmir (**409**). 3 ardıcıl səhv CVV kartı bloklayır.
+* Kartı sahibi bloklaya bilər, yalnız **admin** aktiv edə bilər.
+* Əvvəl `POST /api/bank/transfers/quote` ilə ön hesablama, sonra `POST /api/bank/transfers` ilə köçürmə.
 """
 
 TAGS = [
@@ -48,6 +57,7 @@ TAGS = [
     {"name": "Users", "description": "İstifadəçi profili və balans"},
     {"name": "Products", "description": "Məhsul kataloqu"},
     {"name": "Orders", "description": "Sifarişlərin yaradılması, siyahısı və ləğvi"},
+    {"name": "Bank", "description": "Kartdan karta köçürmə: kartlar, alıcı yoxlaması, ön hesablama, köçürmə, tarixçə"},
     {"name": "System", "description": "Sağlamlıq yoxlaması"},
 ]
 
@@ -84,6 +94,7 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(bank_router)
 
 
 # ------------------------------------------------ Baza xətaları -> anlaşıqlı JSON cavab
