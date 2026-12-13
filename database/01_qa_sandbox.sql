@@ -323,7 +323,7 @@ GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA cron TO postgres;
 -- Eyni adlı job varsa, üzərinə yazılır (təkrar işlətmək təhlükəsizdir)
 SELECT cron.schedule(
     'qa-sandbox-reset',
-    '0 */6 * * *',
+    '0 23 * * *',
     $job$ SELECT public.reset_demo_data(); $job$
 );
 
