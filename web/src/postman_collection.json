@@ -66,6 +66,10 @@
     {
       "key": "transferId",
       "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": ""
     }
   ],
   "item": [
@@ -1234,6 +1238,524 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Çağırışlar",
+      "item": [
+        {
+          "name": "Cədvəl",
+          "item": [
+            {
+              "name": "Default (page=1, size=10)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/employees",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "employees"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                      "const p = pm.response.json();",
+                      "pm.test(\"total=60, pages=6, 10 sətir\", function () { pm.expect([p.total, p.pages, p.items.length]).to.eql([60, 6, 10]); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Maaşa görə azalan",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/employees?sort=salary&dir=desc&size=50",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "employees"
+                  ],
+                  "query": [
+                    {
+                      "key": "sort",
+                      "value": "salary"
+                    },
+                    {
+                      "key": "dir",
+                      "value": "desc"
+                    },
+                    {
+                      "key": "size",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"Maaş azalır, bərabərdə id artır\", function () { var it = pm.response.json().items; for (var i = 1; i < it.length; i++) { pm.expect(it[i-1].salary >= it[i].salary).to.eql(true); if (it[i-1].salary === it[i].salary) pm.expect(it[i-1].id < it[i].id).to.eql(true); } });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Axtarış: Əli",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/employees?q=Əli&size=50",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "employees"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "Əli"
+                    },
+                    {
+                      "key": "size",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Axtarış: % adi simvoldur",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/employees?q=%25",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "employees"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "%25"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"Nəticə yoxdur\", function () { pm.expect(pm.response.json().total).to.eql(0); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Səhifədən kənar (page=99)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/employees?page=99",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "employees"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "99"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"Boş siyahı, total dəyişmir\", function () { var p = pm.response.json(); pm.expect(p.items).to.have.lengthOf(0); pm.expect(p.total).to.eql(60); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Yanlış size (51), 422",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/employees?size=51",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "employees"
+                  ],
+                  "query": [
+                    {
+                      "key": "size",
+                      "value": "51"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Asinxron iş",
+          "item": [
+            {
+              "name": "İş başlat (10 san.)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/jobs",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "jobs"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Aylıq hesabat\",\n  \"duration_seconds\": 10\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });",
+                      "const j = pm.response.json();",
+                      "pm.test(\"QUEUED, 0%\", function () { pm.expect([j.status, j.progress]).to.eql([\"QUEUED\", 0]); });",
+                      "pm.collectionVariables.set(\"jobId\", j.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "İşin vəziyyəti (bir neçə dəfə göndərin)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/jobs/{{jobId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "jobs",
+                    "{{jobId}}"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"Status etibarlıdır\", function () { pm.expect(pm.response.json().status).to.be.oneOf([\"QUEUED\", \"RUNNING\", \"DONE\", \"FAILED\", \"CANCELLED\"]); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "İşi ləğv et",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/jobs/{{jobId}}/cancel",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "jobs",
+                    "{{jobId}}",
+                    "cancel"
+                  ]
+                },
+                "description": "İş hələ aktivdirsə 200, bitibsə 409."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200/409\", function () { pm.expect(pm.response.code).to.be.oneOf([200, 409]); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Xəta ilə bitən iş (50%-də)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/jobs",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "jobs"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Xətalı\",\n  \"duration_seconds\": 4,\n  \"fail_at_percent\": 50\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "OTP",
+          "item": [
+            {
+              "name": "Kod göndər",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/otp/send",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "otp",
+                    "send"
+                  ]
+                },
+                "description": "Kod cavabda gəlmir. arena_otps cədvəlindən oxuyun. Dərhal təkrar göndərsəniz 429 gəlir."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 201/429/423\", function () { pm.expect(pm.response.code).to.be.oneOf([201, 429, 423]); });",
+                      "if (pm.response.code === 429) { pm.test(\"Retry-After başlığı var\", function () { pm.expect(pm.response.headers.get(\"Retry-After\")).to.match(/^\\d+$/); }); }"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "OTP vəziyyəti",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/otp/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "otp",
+                    "status"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Kodu təsdiqlə (kodu bazadan götürün)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/arena/otp/verify",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "arena",
+                    "otp",
+                    "verify"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"123456\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "DİQQƏT: 3 səhv cəhd hesabı 120 saniyə bloklayır (423)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200/400/404/409/410/423\", function () { pm.expect(pm.response.code).to.be.oneOf([200, 400, 404, 409, 410, 423]); });"
                     ]
                   }
                 }

@@ -67,4 +67,13 @@ export const api = {
   quote: (payload) => request("/api/bank/transfers/quote", { method: "POST", body: payload }),
   transfer: (payload) => request("/api/bank/transfers", { method: "POST", body: payload }),
   transfers: (userId, signal) => request(`/api/bank/transfers?user_id=${userId}`, { signal }),
+  // Arena
+  employees: (params, signal) => request(`/api/arena/employees?${new URLSearchParams(params)}`, { auth: false, signal }),
+  createJob: (payload) => request("/api/arena/jobs", { method: "POST", body: payload }),
+  jobs: (userId, signal) => request(`/api/arena/jobs?user_id=${userId}`, { signal }),
+  job: (id, signal) => request(`/api/arena/jobs/${id}`, { signal }),
+  cancelJob: (id) => request(`/api/arena/jobs/${id}/cancel`, { method: "POST" }),
+  otpSend: () => request("/api/arena/otp/send", { method: "POST" }),
+  otpStatus: (signal) => request("/api/arena/otp/status", { signal }),
+  otpVerify: (code) => request("/api/arena/otp/verify", { method: "POST", body: { code } }),
 };

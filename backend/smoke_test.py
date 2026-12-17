@@ -15,13 +15,16 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 from decimal import Decimal
 
 BASE = os.getenv("BASE_URL", "http://localhost:8000").rstrip("/")
 failed = 0
+last_headers = {}
 
 
 def call(method, path, body=None, token=None, timeout=60):
+    global last_headers
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(BASE + path, data=data, method=method)
     req.add_header("Accept", "application/json")
@@ -32,9 +35,10 @@ def call(method, path, body=None, token=None, timeout=60):
     t0 = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            status, raw = r.status, r.read()
+            status, raw, hdrs = r.status, r.read(), dict(r.headers)
     except urllib.error.HTTPError as e:
-        status, raw = e.code, e.read()
+        status, raw, hdrs = e.code, e.read(), dict(e.headers)
+    last_headers = {k.lower(): v for k, v in hdrs.items()}
     elapsed = time.perf_counter() - t0
     try:
         payload = json.loads(raw) if raw else None
@@ -241,6 +245,95 @@ def main():
     check("mövcud olmayan qəbz -> 404", s == 404, s)
     s, _, _ = call("GET", f"/api/bank/cards?user_id={ali_id}")
     check("tokensiz kartlar -> 401", s == 401, s)
+
+    print("Arena: cədvəl (səhifələmə, sıralama, axtarış)")
+    s, pg, _ = call("GET", "/api/arena/employees")
+    check("default: page=1, size=10, total=60, pages=6", s == 200 and (pg["page"], pg["size"], pg["total"], pg["pages"], len(pg["items"])) == (1, 10, 60, 6, 10), f"{s} {pg}")
+    s, pg, _ = call("GET", "/api/arena/employees?page=6&size=10")
+    check("son səhifə 10 sətir", s == 200 and len(pg["items"]) == 10 and pg["items"][-1]["id"] == 60, f"{s}")
+    s, pg, _ = call("GET", "/api/arena/employees?page=7&size=10")
+    check("səhifədən kənar: 200 və boş siyahı (total dəyişmir)", s == 200 and pg["items"] == [] and pg["total"] == 60, f"{s}")
+    for bad in ("page=0", "size=0", "size=51", "sort=password", "dir=up", "min_salary=-1", "q=" + "x" * 51):
+        s, _, _ = call("GET", f"/api/arena/employees?{bad}")
+        check(f"yanlış parametr {bad[:20]} -> 422", s == 422, s)
+    s, _, _ = call("GET", "/api/arena/employees?min_salary=5000&max_salary=1000")
+    check("min_salary > max_salary -> 400", s == 400, s)
+    s, pg, _ = call("GET", "/api/arena/employees?sort=salary&dir=desc&size=50")
+    it = pg["items"]
+    check("maaşa görə azalan, bərabər maaşda id artan (sabit sıralama)",
+          all((a["salary"], -a["id"]) >= (b["salary"], -b["id"]) for a, b in zip(it, it[1:])), [(x["id"], x["salary"]) for x in it[:6]])
+    s, pg, _ = call("GET", f"/api/arena/employees?q={quote('Əli')}&size=50")
+    check("axtarış 'Əli' (böyük/kiçik hərf fərq etmir)", s == 200 and pg["total"] > 0 and all("əli" in (x["full_name"] + " " + x["job_title"]).lower() for x in pg["items"]), f"{s} {pg['total']}")
+    for wild in ("%25", "_", "%5C"):
+        s, pg, _ = call("GET", f"/api/arena/employees?q={wild}")
+        check(f"q={wild} adi simvoldur (heç nə tapılmır)", s == 200 and pg["total"] == 0, f"{s} {pg['total']}")
+    s, pg, _ = call("GET", "/api/arena/employees?department=QA&size=50")
+    check("department=QA: 10 nəticə", s == 200 and pg["total"] == 10 and all(x["department"] == "QA" for x in pg["items"]), pg["total"])
+    s, pg, _ = call("GET", "/api/arena/employees?active=false")
+    check("active=false: 6 nəticə", pg["total"] == 6, pg["total"])
+    s, e1, _ = call("GET", "/api/arena/employees/1")
+    check("GET /employees/1 -> 200", s == 200 and e1["id"] == 1, s)
+    s, _, _ = call("GET", "/api/arena/employees/9999")
+    check("GET /employees/9999 -> 404", s == 404, s)
+
+    print("Arena: asinxron iş")
+    def wait_job(jid, tok, limit=12):
+        seen, end = set(), time.time() + limit
+        while time.time() < end:
+            _, j, _ = call("GET", f"/api/arena/jobs/{jid}", token=tok)
+            seen.add(j["status"])
+            if j["status"] in ("DONE", "FAILED", "CANCELLED"):
+                return j, seen
+            time.sleep(0.4)
+        return j, seen
+    s, job, _ = call("POST", "/api/arena/jobs", {"name": "smoke", "duration_seconds": 3}, token=ali)
+    check("iş yaradıldı: 201, QUEUED, 0%", s == 201 and job["status"] == "QUEUED" and job["progress"] == 0, f"{s} {job}")
+    j, seen = wait_job(job["id"], ali)
+    check("QUEUED -> RUNNING -> DONE, 100%, nəticə var", "RUNNING" in seen and j["status"] == "DONE" and j["progress"] == 100 and j["result"], f"{seen} {j}")
+    s, job2, _ = call("POST", "/api/arena/jobs", {"name": "xətalı", "duration_seconds": 4, "fail_at_percent": 50}, token=ali)
+    j2, seen2 = wait_job(job2["id"], ali)
+    check("fail_at_percent=50: FAILED, progress 50, nəticə yoxdur", j2["status"] == "FAILED" and j2["progress"] == 50 and j2["result"] is None, f"{seen2} {j2}")
+    s, jc, _ = call("POST", "/api/arena/jobs", {"name": "ləğv", "duration_seconds": 30}, token=ali)
+    s, cj, _ = call("POST", f"/api/arena/jobs/{jc['id']}/cancel", token=ali)
+    check("ləğv: 200, CANCELLED", s == 200 and cj["status"] == "CANCELLED", f"{s} {cj}")
+    s, _, _ = call("POST", f"/api/arena/jobs/{jc['id']}/cancel", token=ali)
+    check("təkrar ləğv -> 409", s == 409, s)
+    s, _, _ = call("POST", f"/api/arena/jobs/{job['id']}/cancel", token=ali)
+    check("DONE işi ləğv etmək -> 409", s == 409, s)
+    s, _, _ = call("GET", f"/api/arena/jobs/{job['id']}", token=leyla)
+    check("başqasının işi -> 403", s == 403, s)
+    s, _, _ = call("GET", "/api/arena/jobs/999999", token=ali)
+    check("mövcud olmayan iş -> 404", s == 404, s)
+    for bad in ({"name": "x", "duration_seconds": 2}, {"name": "x", "duration_seconds": 61}, {"name": "   "}, {"name": "x", "fail_at_percent": 100}, {"name": "x", "fail_at_percent": 0}):
+        s, _, _ = call("POST", "/api/arena/jobs", bad, token=ali)
+        check(f"yanlış iş sorğusu {json.dumps(bad)[:40]} -> 422", s == 422, s)
+    ids = []
+    for i in range(3):
+        s, jx, _ = call("POST", "/api/arena/jobs", {"name": f"aktiv{i}", "duration_seconds": 60}, token=murad)
+        ids.append(jx["id"])
+    s, _, _ = call("POST", "/api/arena/jobs", {"name": "dördüncü", "duration_seconds": 60}, token=murad)
+    check("4-cü aktiv iş -> 409", s == 409, s)
+    for jid in ids:
+        call("POST", f"/api/arena/jobs/{jid}/cancel", token=murad)
+    s, lst, _ = call("GET", f"/api/arena/jobs?user_id={ali_id}", token=ali)
+    check("iş siyahısı (yenidən köhnəyə)", s == 200 and len(lst) >= 3 and lst[0]["id"] > lst[1]["id"], s)
+
+    print("Arena: OTP və sürət limiti (kodu API vermir, ona görə yoxlamalar vəziyyətə əsaslanır)")
+    nigar = login("nigar", "nigar123")
+    s, st, _ = call("GET", "/api/arena/otp/status", token=nigar)
+    check("otp/status 200", s == 200 and {"has_active_code", "expires_in", "resend_after", "locked_for", "attempts_left"} <= set(st), f"{s} {st}")
+    s1, b1, _ = call("POST", "/api/arena/otp/send", token=nigar)
+    check("göndərmə: 201 (və ya əvvəlki işləmədən qalan 429/423 limiti)", s1 in (201, 429, 423), s1)
+    if s1 == 201:
+        check("201 cavabı: expires_in=60, resend_after=30, kod cavabda YOXDUR", b1["expires_in"] == 60 and b1["resend_after"] == 30 and "code" not in json.dumps(b1), b1)
+    s2, b2, _ = call("POST", "/api/arena/otp/send", token=nigar)
+    check("dərhal təkrar göndərmə -> 429 (və ya 423), Retry-After başlığı və retry_after gövdədə", s2 in (429, 423) and int(last_headers.get("retry-after", 0)) == b2["retry_after"] > 0, f"{s2} {b2} {last_headers.get('retry-after')}")
+    s, _, _ = call("POST", "/api/arena/otp/verify", {"code": "12345"}, token=nigar)
+    check("kod formatı (5 rəqəm) -> 422", s == 422, s)
+    s, _, _ = call("POST", "/api/arena/otp/verify", {"code": "000000"}, token=nigar)
+    check("səhv kod -> 400 (və ya artıq bloklu 423)", s in (400, 423), s)
+    s, _, _ = call("POST", "/api/arena/otp/send")
+    check("tokensiz otp/send -> 401", s == 401, s)
 
     print("Performans")
     s, _, dt = call("GET", "/api/products?slow=true")

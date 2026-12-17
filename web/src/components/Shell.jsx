@@ -56,7 +56,7 @@ function TabLink({ to, end, testId, children }) {
 
 function AppTab() {
   const { pathname } = useLocation();
-  const active = ["/app", "/store", "/bank"].some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const active = ["/app", "/store", "/bank", "/arena"].some((p) => pathname === p || pathname.startsWith(`${p}/`));
   return (
     <Link
       to="/app"

@@ -3,6 +3,19 @@ import { useDocumentTitle } from "../hooks";
 
 const CHOICES = [
   {
+    to: "/arena",
+    testId: "choose-arena",
+    title: "Çağırışlar",
+    sub: "Müxtəlif çətinlikdə praktika tapşırıqları",
+    points: [
+      "Dinamik UI: gecikmə, yox olan elementlər, iframe, dialoq, drag-and-drop",
+      "Cədvəl: səhifələmə, sıralama, axtarış",
+      "Asinxron iş: gözləmə və polling, ləğv",
+      "OTP: sürət limiti, müddət, bloklama, kodu bazadan oxumaq",
+    ],
+    cta: "Çağırışlara keç",
+  },
+  {
     to: "/bank",
     testId: "choose-bank",
     title: "Bank",
@@ -36,9 +49,9 @@ export default function AppHome() {
     <div className="mx-auto max-w-6xl px-4 py-12" data-testid="app-home">
       <h1 className="text-[clamp(1.8rem,5vw,3rem)]">Nəyi test edirsiniz?</h1>
       <p className="mt-3 max-w-[62ch] text-lg text-ink-soft">
-        İki ayrı modul var. İkisi də eyni demo hesablarla işləyir, hər birinin öz API-si və öz cədvəlləri var.
+        Üç ayrı modul var. Hamısı eyni demo hesablarla işləyir, hər birinin öz API-si və öz cədvəlləri var.
       </p>
-      <div className="mt-8 grid gap-5 md:grid-cols-2">
+      <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         {CHOICES.map((c) => (
           <Link
             key={c.to}

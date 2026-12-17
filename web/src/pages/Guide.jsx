@@ -158,7 +158,7 @@ function Connect() {
       <div className="space-y-5">
         <Panel layer="UI" tone="cobalt" title="Veb və Android tətbiqi" testId="panel-ui">
           <p className="max-w-[62ch]">
-            Hər iki tətbiq eyni API-yə qoşulur və bütün elementlərdə sabit locator-lar var (Selenium, Playwright, Cypress, Appium). Veb tətbiqdə iki modul var: Bank və Mağaza. Android tətbiqində hələlik yalnız Mağaza var.
+            Hər iki tətbiq eyni API-yə qoşulur və bütün elementlərdə sabit locator-lar var (Selenium, Playwright, Cypress, Appium). Veb tətbiqdə üç modul var: Bank, Mağaza və Çağırışlar. Android tətbiqində hələlik yalnız Mağaza var.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link to="/app" data-testid="open-store-btn" className={buttonClass("primary")}>Test tətbiqini aç</Link>
@@ -450,6 +450,84 @@ function Bank() {
   );
 }
 
+/* ------------------------------------------------------------------ çağırışlar (arena) */
+
+const ARENA_API = [
+  ["GET", "/api/arena/employees?page=&size=&sort=&dir=&q=&department=", "Cədvəl: səhifələmə, sıralama, axtarış (auth lazım deyil)"],
+  ["POST", "/api/arena/jobs", "Uzun iş başlat"],
+  ["GET", "/api/arena/jobs/{id}", "İşin vəziyyəti (polling üçün)"],
+  ["POST", "/api/arena/jobs/{id}/cancel", "İşi ləğv et"],
+  ["POST", "/api/arena/otp/send", "OTP göndər (cooldown, saatlıq limit); 429 cavabında Retry-After başlığı"],
+  ["GET", "/api/arena/otp/status", "OTP vəziyyəti (taymerlər üçün)"],
+  ["POST", "/api/arena/otp/verify", "OTP təsdiqi (400, 404, 409, 410, 423)"],
+];
+
+const ARENA_CHALLENGES = [
+  { id: "dynamic", title: "Dinamik elementlər", level: "Asan", layers: ["UI"],
+    what: "10 kiçik tapşırıq: gecikməli düymə, yox olan bildiriş, dəyişən id, stale element, alert/confirm/prompt, iframe, hover, drag-and-drop, yeni tab, fayl seçimi.",
+    check: "Sleep olmadan, yalnız düzgün gözləmə ilə keçin. Hər blokun öz ipucu var." },
+  { id: "grid", title: "Cədvəl", level: "Orta", layers: ["UI", "API", "DB"],
+    what: "60 işçi: səhifələmə, 5 sütuna görə sıralama, axtarış, departament filtri. Vəziyyət URL-dədir (?page=2&sort=salary&dir=desc&q=əli).",
+    check: "Son səhifə, səhifədən kənar, bərabər maaşlı sətirlərin sırası, q=% və q=_, Əli kimi hərflər. UI-ın sorğusunu Postman-da təkrarlayıb SQL ilə müqayisə edin." },
+  { id: "jobs", title: "Asinxron iş", level: "Orta", layers: ["UI", "API", "DB"],
+    what: "QUEUED, RUNNING, DONE, FAILED, CANCELLED. Vəziyyəti arena_jobs_v görünüşü vaxtdan hesablayır, ayrıca worker yoxdur. Eyni anda ən çox 3 aktiv iş.",
+    check: "Polling ilə gözləyin; ləğv; xəta ilə bitən iş (fail_at_percent); 4-cü iş (409); başqasının işi (403); eyni anda paralel başlatma." },
+  { id: "otp", title: "OTP və sürət limiti", level: "Çətin", layers: ["UI", "API", "DB"],
+    what: "Kod 60 san. keçərlidir, cooldown 30 san., saatda 5 kod, 3 səhv cəhddən sonra 120 san. blok. Kod cavabda gəlmir, arena_otps cədvəlindən oxunur.",
+    check: "429 / 423 və Retry-After; 410 (vaxt keçib); 409 (istifadə olunub); kodu DB-dən oxuyub UI-da təsdiq edin; vaxtı SQL ilə geri çəkin; paralel göndərmə." },
+];
+
+const SQL_ARENA = `-- Cədvəl: UI-dakı nəticə ilə müqayisə (ikinci açar id bərabər maaşlarda sıranı sabit saxlayır)
+SELECT id, full_name, salary FROM arena_employees ORDER BY salary DESC, id ASC LIMIT 10;
+
+-- Asinxron iş: hesablanmış vəziyyət və ilkin parametrlər
+SELECT id, name, status, progress FROM arena_jobs_v ORDER BY id DESC LIMIT 5;
+SELECT * FROM arena_jobs ORDER BY id DESC LIMIT 5;
+
+-- OTP: kodu oxuyun, vaxtı geri çəkin (gözləməmək üçün)
+SELECT code, created_at, expires_at, attempts, used_at, locked_until FROM arena_otps WHERE user_id = 1 ORDER BY id DESC LIMIT 3;
+UPDATE arena_otps SET created_at = created_at - interval '31 seconds' WHERE user_id = 1;`;
+
+function Arena() {
+  return (
+    <Section id="arena" title="Çağırışlar" intro={<>Test App-da <strong>Çağırışlar</strong>-ı seçin. Hər çağırış bir QA bacarığını məşq etdirir və səhifəsində məqsəd, texnikalar və ipucu var. Cədvəl, asinxron iş və OTP çağırışlarının öz API-si (<Code>/api/arena/*</Code>) və cədvəlləri var.</>}>
+      <div className="space-y-4" data-testid="arena-challenges">
+        {ARENA_CHALLENGES.map((c) => (
+          <article key={c.id} data-testid={`guide-arena-${c.id}`} className="rounded-lg border border-rule bg-sheet p-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-lg">{c.title}</h3>
+              <span className="rounded-md bg-cobalt-tint px-2 py-0.5 text-sm font-bold text-cobalt">{c.level}</span>
+              {c.layers.map((l) => <LayerTag key={l} layer={l} />)}
+            </div>
+            <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-[6.5rem_minmax(0,1fr)]">
+              <dt className="font-semibold">Nədir</dt>
+              <dd>{c.what}</dd>
+              <dt className="font-semibold">Yoxlayın</dt>
+              <dd>{c.check}</dd>
+            </dl>
+          </article>
+        ))}
+      </div>
+      <h3 className="mt-8 text-lg">API</h3>
+      <div className="mt-3 overflow-x-auto rounded-lg border border-rule bg-sheet" data-testid="arena-api-table">
+        <table className="w-full min-w-[40rem] text-left align-top">
+          <tbody>
+            {ARENA_API.map(([method, path, desc]) => (
+              <tr key={method + path} className="border-b border-rule last:border-b-0">
+                <td className="w-20 px-4 py-2.5 font-mono text-sm font-bold">{method}</td>
+                <td className="px-4 py-2.5 font-mono text-sm">{path}</td>
+                <td className="px-4 py-2.5">{desc}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3 className="mt-8 text-lg">DB sorğuları</h3>
+      <div className="mt-3"><CodeBlock code={SQL_ARENA} testId="sql-arena" /></div>
+    </Section>
+  );
+}
+
 /* ------------------------------------------------------------------ locator-lar */
 
 const LOCATORS = [
@@ -459,7 +537,12 @@ const LOCATORS = [
   ["Sifariş yarat", "order-quantity-input, order-quantity-increase, order-quantity-decrease, order-total, order-submit, order-success, order-id, order-charged, order-error"],
   ["Sifarişlərim", "order-row-{id}, order-product-{id}, order-quantity-{id}, order-total-{id}, order-status-{id}, cancel-btn-{id}, orders-empty, orders-message"],
   ["Profil", "profile-balance, profile-username, profile-email, profile-role, profile-id"],
-  ["Modul seçimi", "choose-bank, choose-shop, switch-module-link, tab-app"],
+  ["Modul seçimi", "choose-bank, choose-shop, choose-arena, switch-module-link, tab-app"],
+  ["Çağırışlar", "arena-card-dynamic, arena-card-grid, arena-card-jobs, arena-card-otp, challenge-info, challenge-hint"],
+  ["Dinamik elementlər", "delay-start, delay-ready, toast-trigger, toast-message, dynamic-id-btn, stale-select-{ad}, dialog-alert, dialog-confirm, dialog-prompt, dialog-result, demo-iframe, hover-trigger, hover-item-{n}, dnd-item-{n}, dnd-zone, open-popup, file-input, file-error"],
+  ["Cədvəl", "grid-search, grid-department, grid-size, sort-{sütun}, grid-row-{id}, cell-name-{id}, cell-salary-{id}, page-first, page-prev, page-next, page-last, grid-page-info, grid-empty, grid-request-url"],
+  ["Asinxron iş", "job-name, job-duration, job-fail-toggle, job-fail-at, job-start, job-status, job-percent, job-progress-bar, job-result, job-failed-message, job-cancel, job-error, job-row-{id}"],
+  ["OTP", "otp-send, otp-code, otp-verify, otp-expires, otp-resend-timer, otp-attempts-left, otp-locked, otp-message, otp-error, otp-success"],
   ["Bank: kartlar", "card-{id}, card-number-{id}, card-balance-{id}, card-status-{id}, card-expiry-{id}, card-expired-{id}, block-btn-{id}, unblock-btn-{id}, cards-message"],
   ["Bank: köçürmə", "transfer-from-card, transfer-to-card, recipient-name, recipient-error, transfer-amount, transfer-continue, transfer-fee, transfer-total, transfer-cvv, transfer-confirm, transfer-back, transfer-success, transfer-reference, transfer-error"],
   ["Bank: əməliyyatlar", "transfer-row-{id}, transfer-direction-{id}, transfer-amount-{id}, transfer-fee-{id}, transfer-ref-{id}, transfer-status-{id}, transfers-empty"],
@@ -591,6 +674,7 @@ const SECTIONS = [
   ["hesablar", "Demo hesablar"],
   ["ssenari", "Ssenari"],
   ["bank", "Bank modulu"],
+  ["arena", "Çağırışlar"],
   ["locator", "Locator-lar"],
   ["duzelisler", "Düzəlişlər"],
   ["qaydalar", "Qaydalar"],
@@ -624,6 +708,7 @@ export default function Guide() {
           <Accounts />
           <Scenario />
           <Bank />
+          <Arena />
           <Locators />
           <Fixes />
           <Rules />

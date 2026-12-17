@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from . import db
 from .config import APP_VERSION, CORS_ORIGINS
+from .arena import router as arena_router
 from .bank import router as bank_router
 from .routes import router
 
@@ -50,6 +51,11 @@ Eyni token və eyni demo hesablarla işləyir. Demo kartlar bələdçi səhifəs
 * Bloklanmış və ya müddəti bitmiş kart göndərə də, ala da bilmir (**409**). 3 ardıcıl səhv CVV kartı bloklayır.
 * Kartı sahibi bloklaya bilər, yalnız **admin** aktiv edə bilər.
 * Əvvəl `POST /api/bank/transfers/quote` ilə ön hesablama, sonra `POST /api/bank/transfers` ilə köçürmə.
+
+### Çağırışlar (Arena)
+* **Cədvəl:** `GET /api/arena/employees` (auth lazım deyil): `page`, `size` (1–50), `sort`, `dir`, `q`, `department`, `active`, `min_salary`, `max_salary`. Sıralama bərabər dəyərlərdə sabitdir.
+* **Asinxron iş:** `POST /api/arena/jobs` iş başladır, `GET /api/arena/jobs/{id}` ilə vəziyyəti izləyin (QUEUED, RUNNING, DONE, FAILED, CANCELLED). Eyni anda ən çox 3 aktiv iş.
+* **OTP:** `POST /api/arena/otp/send` (cooldown 30 san., saatda 5 kod, kod 60 san.) və `POST /api/arena/otp/verify` (3 səhv cəhddən sonra 120 san. blok). Kod cavabda gəlmir, `arena_otps` cədvəlindən oxuyun. Limit cavablarında `Retry-After` başlığı var.
 """
 
 TAGS = [
@@ -58,6 +64,7 @@ TAGS = [
     {"name": "Products", "description": "Məhsul kataloqu"},
     {"name": "Orders", "description": "Sifarişlərin yaradılması, siyahısı və ləğvi"},
     {"name": "Bank", "description": "Kartdan karta köçürmə: kartlar, alıcı yoxlaması, ön hesablama, köçürmə, tarixçə"},
+    {"name": "Arena", "description": "Çağırışlar: cədvəl (səhifələmə/sıralama/axtarış), asinxron iş, OTP və sürət limiti"},
     {"name": "System", "description": "Sağlamlıq yoxlaması"},
 ]
 
@@ -91,10 +98,12 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
 
 app.include_router(router)
 app.include_router(bank_router)
+app.include_router(arena_router)
 
 
 # ------------------------------------------------ Baza xətaları -> anlaşıqlı JSON cavab

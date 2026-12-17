@@ -11,6 +11,12 @@ import NewOrder from "./pages/store/NewOrder";
 import Orders from "./pages/store/Orders";
 import Profile from "./pages/store/Profile";
 import AppHome from "./pages/AppHome";
+import ArenaLayout from "./pages/arena/ArenaLayout";
+import ArenaHome from "./pages/arena/ArenaHome";
+import Dynamic, { Popup } from "./pages/arena/Dynamic";
+import Grid from "./pages/arena/Grid";
+import Jobs from "./pages/arena/Jobs";
+import Otp from "./pages/arena/Otp";
 import BankLayout from "./pages/bank/BankLayout";
 import Cards from "./pages/bank/Cards";
 import Transfer from "./pages/bank/Transfer";
@@ -36,6 +42,16 @@ export default function App() {
           <Route element={<Shell />}>
             <Route index element={<Guide />} />
             <Route path="app" element={<AppHome />} />
+            <Route path="arena" element={<ArenaLayout />}>
+              <Route index element={<ArenaHome />} />
+              <Route path="dynamic" element={<Dynamic />} />
+              <Route path="popup" element={<Popup />} />
+              <Route path="grid" element={<Grid />} />
+              <Route element={<RequireAuth />}>
+                <Route path="jobs" element={<Jobs />} />
+                <Route path="otp" element={<Otp />} />
+              </Route>
+            </Route>
             <Route path="bank" element={<BankLayout />}>
               <Route index element={<Navigate to="cards" replace />} />
               <Route element={<RequireAuth />}>

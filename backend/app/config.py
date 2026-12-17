@@ -1,7 +1,7 @@
 """Mühit dəyişənləri. Render-də: Dashboard -> Environment."""
 import os
 
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 
 DATABASE_URL: str = os.getenv("DATABASE_URL", "")
 
