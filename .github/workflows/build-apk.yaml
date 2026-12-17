@@ -16,7 +16,7 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
       - name: Install dependencies
         working-directory: mobile
-        run: npm ci
+        run: npm install
       - name: Build APK on EAS
         working-directory: mobile
         run: eas build -p android --profile preview --non-interactive
