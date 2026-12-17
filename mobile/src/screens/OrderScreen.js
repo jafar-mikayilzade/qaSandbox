@@ -1,116 +1,111 @@
-import React, { useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "../api";
-import { formatAzn } from "../pricing";
+import { formatAzn, formatDateTime } from "../pricing";
+import { session } from "../session";
 import { colors, radius } from "../theme";
 
-export default function OrderScreen({ product, onOrderCreated }) {
-  const [quantity, setQuantity] = useState("1");
-  const [submitting, setSubmitting] = useState(false);
+export default function OrdersScreen() {
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
 
-  const qty = Math.max(1, parseInt(quantity, 10) || 1);
-  const unitPrice = Number(product?.price ?? product?.amount ?? 0);
-  const total = qty * unitPrice;
-
-  async function handleSubmit() {
+  const load = useCallback(async () => {
     setError("");
-    setSuccess("");
-    setSubmitting(true);
     try {
-      const res = await api.createOrder?.({
-        productId: product?.id,
-        quantity: qty,
-      });
-      setSuccess("Sifariş yaradıldı.");
-      onOrderCreated?.(res);
+      const current = session.get?.() || {};
+      const rawId = current.userId ?? current.user?.id ?? current.id;
+      const numericId = Number(rawId);
+
+      if (!Number.isInteger(numericId) || numericId <= 0) {
+        setOrders([]);
+        setError("İstifadəçi ID-si tapılmadı. Zəhmət olmasa yenidən daxil olun.");
+        return;
+      }
+
+      const data = await api.orders?.(numericId);
+      setOrders(Array.isArray(data) ? data : data?.items || data?.orders || []);
     } catch (e) {
-      setError(e?.message || "Sifariş yaradıla bilmədi");
+      setError(e?.message || "Sifarişlər yüklənmədi");
     } finally {
-      setSubmitting(false);
+      setLoading(false);
+      setRefreshing(false);
     }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator color={colors.cobalt} />
+      </View>
+    );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>Sifariş rəsmiləşdirmə</Text>
-        <Text style={styles.itemName}>
-          {product ? product?.name || product?.title || `Məhsul #${product?.id}` : "Məhsul seçilməyib"}
-        </Text>
-        <Text style={styles.meta}>Vahid qiymət: {formatAzn(unitPrice)}</Text>
-
-        <Text style={styles.label}>Miqdar</Text>
-        <TextInput
-          style={styles.input}
-          value={quantity}
-          onChangeText={setQuantity}
-          keyboardType="number-pad"
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            load();
+          }}
         />
+      }
+    >
+      {error ? (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      ) : null}
 
-        <Text style={styles.total}>Yekun: {formatAzn(total)}</Text>
-
-        {error ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        ) : null}
-
-        {success ? (
-          <View style={styles.okBox}>
-            <Text style={styles.okText}>{success}</Text>
-          </View>
-        ) : null}
-
-        <TouchableOpacity
-          style={[styles.btn, submitting && styles.btnDisabled]}
-          onPress={handleSubmit}
-          disabled={submitting}
-        >
-          <Text style={styles.btnText}>{submitting ? "Göndərilir..." : "Sifarişi təsdiqlə"}</Text>
-        </TouchableOpacity>
-      </View>
+      {orders.length === 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.empty}>Sifariş tarixçəsi boşdur.</Text>
+        </View>
+      ) : (
+        orders.map((o, idx) => {
+          const id = o?.id ?? idx;
+          return (
+            <View key={String(id)} style={styles.card}>
+              <View style={styles.row}>
+                <Text style={styles.title}>Sifariş #{id}</Text>
+                <Text style={styles.amount}>{formatAzn(o?.total ?? o?.amount ?? 0)}</Text>
+              </View>
+              <Text style={styles.meta}>Status: {o?.status || "pending"}</Text>
+              {o?.created_at || o?.createdAt ? (
+                <Text style={styles.meta}>{formatDateTime(o?.created_at || o?.createdAt)}</Text>
+              ) : null}
+            </View>
+          );
+        })
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16 },
+  container: { padding: 16, gap: 12 },
+  center: { padding: 24, alignItems: "center" },
   card: {
     backgroundColor: colors.sheet,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.rule,
-    padding: 16,
-    gap: 10,
+    padding: 14,
+    gap: 6,
   },
-  title: { fontSize: 18, fontWeight: "700", color: colors.ink },
-  itemName: { fontSize: 15, fontWeight: "600", color: colors.ink },
+  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  title: { fontSize: 15, fontWeight: "700", color: colors.ink },
+  amount: { fontSize: 14, fontWeight: "700", color: colors.pine },
   meta: { fontSize: 13, color: colors.inkSoft },
-  label: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.rule,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: colors.ink,
-    backgroundColor: colors.bench,
-  },
-  total: { fontSize: 15, fontWeight: "700", color: colors.cobalt, marginTop: 4 },
-  btn: {
-    backgroundColor: colors.cobalt,
-    borderRadius: radius.md,
-    paddingVertical: 12,
-    alignItems: "center",
-    marginTop: 4,
-  },
-  btnDisabled: { opacity: 0.6 },
-  btnText: { color: "#FFFFFF", fontWeight: "700", fontSize: 15 },
+  empty: { fontSize: 14, color: colors.inkSoft, textAlign: "center" },
   errorBox: { backgroundColor: colors.signalTint, borderRadius: radius.md, padding: 10 },
   errorText: { color: colors.signal, fontSize: 13, fontWeight: "600" },
-  okBox: { backgroundColor: colors.pineTint, borderRadius: radius.md, padding: 10 },
-  okText: { color: colors.pine, fontSize: 13, fontWeight: "600" },
 });
