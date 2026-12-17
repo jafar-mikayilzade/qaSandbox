@@ -8,6 +8,11 @@
     "android": {
       "package": "com.qasandbox.v2",
       "versionCode": 1
+    },
+    "extra": {
+      "eas": {
+        "projectId": "59b9cb5f-36c5-432b-989f-24939aba18d6"
+      }
     }
   }
 }
