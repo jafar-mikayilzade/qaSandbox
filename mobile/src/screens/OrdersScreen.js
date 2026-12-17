@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "../api";
+import { useAccount } from "../hooks";
 import { formatAzn, formatDateTime } from "../pricing";
+import { session } from "../session";
 import { colors, radius } from "../theme";
 
 export default function OrdersScreen() {
+  const { user } = useAccount();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -13,7 +16,17 @@ export default function OrdersScreen() {
   const load = useCallback(async () => {
     setError("");
     try {
-      const data = await api.orders?.();
+      const sess = session.get() || {};
+      const rawId = user?.id ?? sess?.userId ?? sess?.user?.id ?? sess?.id;
+      const numericId = Number(rawId);
+
+      if (!Number.isInteger(numericId) || numericId <= 0) {
+        setOrders([]);
+        setError("İstifadəçi ID-si düzgün deyil. Yenidən daxil olun.");
+        return;
+      }
+
+      const data = await api.orders(numericId);
       setOrders(Array.isArray(data) ? data : data?.items || data?.orders || []);
     } catch (e) {
       setError(e?.message || "Sifarişlər yüklənmədi");
@@ -21,7 +34,7 @@ export default function OrdersScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     load();
