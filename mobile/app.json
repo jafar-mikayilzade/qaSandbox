@@ -6,8 +6,7 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
-      "package": "com.qasandbox.v2",
-      "versionCode": 1
+      "package": "com.qasandbox.v2"
     },
     "extra": {
       "eas": {
