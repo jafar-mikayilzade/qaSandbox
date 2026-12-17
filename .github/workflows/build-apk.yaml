@@ -17,9 +17,6 @@ jobs:
       - name: Install dependencies
         working-directory: mobile
         run: npm ci
-      - name: Initialize EAS project
-        working-directory: mobile
-        run: eas init --account jafarmikayilzade --non-interactive
       - name: Build APK on EAS
         working-directory: mobile
         run: eas build -p android --profile preview --non-interactive
