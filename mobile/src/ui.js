@@ -61,7 +61,6 @@ const NOTICE = {
   warn: { bg: colors.amberTint, fg: colors.amberInk, bar: colors.amberInk },
 };
 
-// testID mətnin özündədir: Appium getText() dəyəri oxuya bilsin
 export function Notice({ tone = "info", children, testID }) {
   const n = NOTICE[tone];
   return (
@@ -75,6 +74,12 @@ const STATUS = {
   PENDING: { bg: colors.amberTint, fg: colors.amberInk },
   COMPLETED: { bg: colors.pineTint, fg: colors.pine },
   CANCELLED: { bg: "#E3E8EE", fg: colors.inkSoft },
+  ACTIVE: { bg: colors.pineTint, fg: colors.pine },
+  BLOCKED: { bg: colors.signalTint, fg: colors.signal },
+  QUEUED: { bg: "#E3E8EE", fg: colors.inkSoft },
+  RUNNING: { bg: colors.cobaltTint, fg: colors.cobalt },
+  DONE: { bg: colors.pineTint, fg: colors.pine },
+  FAILED: { bg: colors.signalTint, fg: colors.signal },
 };
 
 export function StatusBadge({ status, testID }) {
