@@ -4,13 +4,11 @@ import { api } from "../api";
 import { formatAzn } from "../pricing";
 import { colors, radius } from "../theme";
 
-export default function ProductsScreen({ onSelectProduct, onSelect, onBuy }) {
+export default function ProductsScreen({ onOrder, onSelectProduct }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-
-  const handleSelect = onSelectProduct || onSelect || onBuy;
 
   const load = useCallback(async () => {
     setError("");
@@ -28,6 +26,12 @@ export default function ProductsScreen({ onSelectProduct, onSelect, onBuy }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  function handleSelect(product, fallbackId) {
+    const id = product?.id ?? fallbackId;
+    if (onOrder) onOrder(id);
+    else if (onSelectProduct) onSelectProduct(product);
+  }
 
   if (loading) {
     return (
@@ -69,7 +73,7 @@ export default function ProductsScreen({ onSelectProduct, onSelect, onBuy }) {
               key={String(id)}
               style={styles.card}
               activeOpacity={0.8}
-              onPress={() => handleSelect?.(p)}
+              onPress={() => handleSelect(p, id)}
             >
               <View style={styles.row}>
                 <View style={{ flex: 1 }}>
@@ -78,10 +82,7 @@ export default function ProductsScreen({ onSelectProduct, onSelect, onBuy }) {
                 </View>
                 <Text style={styles.price}>{formatAzn(price)}</Text>
               </View>
-              <TouchableOpacity
-                style={styles.btn}
-                onPress={() => handleSelect?.(p)}
-              >
+              <TouchableOpacity style={styles.btn} onPress={() => handleSelect(p, id)}>
                 <Text style={styles.btnText}>Sifariş et</Text>
               </TouchableOpacity>
             </TouchableOpacity>
